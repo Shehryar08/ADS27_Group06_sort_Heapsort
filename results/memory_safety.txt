@@ -1,0 +1,4 @@
+AddressSanitizer + UndefinedBehaviorSanitizer; leak detection enabled
+PASS: 29715 sorting cases against std::sort.
+PASS: boundary cases, metrics, and SortBuffer ownership checks.
+PASS: sanitizer run exited successfully.

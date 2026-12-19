@@ -1,0 +1,17 @@
+Date: 2026-12-19T10:43:24+01:00
+PRETTY_NAME="Ubuntu 24.04.4 LTS"
+Kernel: Linux 6.6.87.2-microsoft-standard-WSL2 x86_64 GNU/Linux
+Compiler: g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+Flags: -std=c++20 -O2 -Wall -Wextra -Werror
+Architecture:                         x86_64
+CPU(s):                               8
+Model name:                           Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz
+Thread(s) per core:                   2
+Core(s) per socket:                   4
+L1d cache:                            128 KiB (4 instances)
+L2 cache:                             1 MiB (4 instances)
+L3 cache:                             8 MiB (1 instance)
+MemTotal:        8071384 kB
+Measurement: instrumented sort, one warm-up and seven measured trials per (size, distribution).
+Seed: 20261219 + 10000*size_index + 100*distribution_index + trial (trial=1..7).
+Oracle, input creation, input copy, and CSV writes are outside internal sort timer.
