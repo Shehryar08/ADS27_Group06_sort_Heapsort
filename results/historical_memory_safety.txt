@@ -1,0 +1,4 @@
+AddressSanitizer + UndefinedBehaviorSanitizer; leak detection enabled
+PASS: 29575 historical reconstruction sorting cases against std::sort.
+PASS: boundary cases and exact historical auxiliary-memory/operation metrics.
+PASS: historical reconstruction sanitizer run exited successfully.

@@ -1,0 +1,4 @@
+Compiler: g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+Flags: -std=c++20 -O2 -Wall -Wextra -Werror
+PASS: 29715 sorting cases against std::sort.
+PASS: boundary cases, metrics, and SortBuffer ownership checks.
