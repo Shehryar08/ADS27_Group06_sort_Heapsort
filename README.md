@@ -2,7 +2,9 @@
 
 **Algorithms and Data Structures, Part I · Group 06 · University of Trento · 2026–2027**
 
-This project studies Heap Sort, introduced by J. W. J. Williams in 1964, by combining a C++20 implementation, correctness and memory-safety validation, reproducible experiments, and historical and technical analysis. The implemented version sorts integers in ascending order with an iterative max heap and bottom-up heap construction. A separate Williams-style reference reconstructs the original min-heap procedures and repeated-insertion build, with an explicitly documented ascending-output wrapper. The required entry point and primary experimental results remain the modern implementation. [REPORT.md](REPORT.md) connects both versions to the source, theory, experiments and modern descendants.
+Williams’s 1964 paper describes a min heap. Our main C++20 implementation uses a max heap so that each extraction puts the largest remaining key directly into its final position. We also reconstructed Williams’s four procedures to compare the two approaches on identical inputs.
+
+[Report](REPORT.md) · [Test protocol](TESTING.md) · [Benchmark data](results/results.csv) · [Paired comparison](results/historical_comparison.csv)
 
 ## Repository structure
 
@@ -37,7 +39,7 @@ On Ubuntu, install any missing dependencies:
 
 ```bash
 sudo apt update
-sudo apt install build-essential python3-matplotlib
+sudo apt install git build-essential python3-matplotlib
 g++ --version
 ```
 
@@ -48,7 +50,7 @@ git clone https://github.com/Shehryar08/ADS27_Group06_sort_Heapsort.git
 cd ADS27_Group06_sort_Heapsort
 ```
 
-Run the following commands at the root of the repository. The final submission must be on the default `main` branch.
+Run the following commands at the root of the repository.
 
 ### Compilation and correctness tests
 
@@ -82,13 +84,7 @@ The original smoke test exits successfully without printing output. No standard 
 bash scripts/run_historical_checks.sh
 ```
 
-This independently builds and tests `heritage::williams::sort` with the same strict compiler flags, validates 29,575 cases against `std::sort` and checks the metrics. It then repeats the suite with address, leak and undefined-behaviour checks enabled, and generates nine deterministic paired comparisons between the historical reference and the modern implementation. The generated outputs are:
-
-- `results/historical_test_results.txt`
-- `results/historical_memory_safety.txt`
-- `results/historical_comparison.csv`
-
-The historical reference uses a raw-pointer temporary array for its documented output wrapper; the modern required entry point `heritage::sort` retains constant auxiliary sorting space. The historical comparison counts operations rather than measuring runtime and does not overwrite the primary benchmark dataset. All 29,575 historical correctness cases passed on Ubuntu 24.04 under WSL2 using GCC 13.3.0. AddressSanitizer, UndefinedBehaviorSanitizer and leak detection also passed. All nine deterministic variant comparisons were reproduced successfully.
+The [historical tests](results/historical_test_results.txt) passed 29,575 cases against `std::sort`. The [sanitizer run](results/historical_memory_safety.txt) also passed with leak detection enabled. The script then runs [nine paired comparisons](results/historical_comparison.csv). Each pair uses the same input for both implementations. We record operation counts and temporary storage for this comparison.
 
 ### Benchmarks and graphs
 
@@ -100,7 +96,7 @@ This compiles with the same required non-sanitized flags, runs the benchmark and
 
 Run on an otherwise lightly loaded machine. **Re-running the scripts overwrites the generated files in `results/`; preserve the committed baseline first if needed.** Operation counts can be reproduced with the same seed and implementation, while elapsed times vary with machine and load.
 
-## Recorded results (19 December 2026)
+## Modern heapsort results (19 December 2026)
 
 The recorded environment is Ubuntu 24.04.4 LTS under WSL2, GCC 13.3.0 and an Intel Core i5-8300H. The test suite passed **29,715 sorting cases**, additional ownership and exact-metric checks, and the same suite passed with sanitizers and leak detection enabled. No sanitizer errors or leaks were reported for these runs.
 
@@ -114,7 +110,7 @@ The recorded environment is Ubuntu 24.04.4 LTS under WSL2, GCC 13.3.0 and an Int
 
 ![Median Heap Sort runtime; min–max observed across each seven-trial group.](results/graphs/runtime.png)
 
-All recorded scratchpad allocation and memory-move counters are zero, consistent with constant auxiliary sorting space. The reported worst-case time is Θ(n log n), while early termination on all-equal inputs allows Θ(n) best-case time in this particular implementation. Comparisons and actual elapsed time are distinct measures; the latter includes instrumentation overhead and depends on the execution environment.
+The modern sort recorded zero scratchpad allocations and zero auxiliary-buffer transfers in all 210 trials. The historical driver uses a temporary output array for inputs of at least two elements. The reported worst-case time is Θ(n log n), while early termination on all-equal inputs allows Θ(n) best-case time in this particular implementation. Comparisons and actual elapsed time are distinct measures; the latter includes instrumentation overhead and depends on the execution environment.
 
 - [Raw measurements](results/results.csv) · [Aggregated results](results/summary.csv)
 - [Correctness log](results/test_results.txt) · [Sanitizer log](results/memory_safety.txt) · [Execution environment](results/environment.txt)
@@ -126,10 +122,6 @@ All recorded scratchpad allocation and memory-move counters are zero, consistent
 |---|---|
 | Haider Ali | Historical primary-source research, Williams’s original paper and scan, historical setting, original algorithm, subsequent developments and academic references. |
 | Umair Khalid | C++ `SortBuffer` and iterative max-heap Heap Sort implementation, memory ownership, supplied metrics integration, initial smoke tests and compilation checks. |
-| Shehryar | Repository coordination and integration, comprehensive testing and benchmarking workflow, running and validating the tests and experiments on the recorded machine, collection and interpretation of measurements and graphs, technical report preparation, integration of historical research and submission coordination. |
+| Mian Shehryar Hassan | Integrated the code and historical research, ran both test suites and benchmarks, analysed the results, prepared the technical report and coordinated the submission. |
 
-The testing and benchmarking harnesses, integrated documentation and separate historical reconstruction were prepared with AI drafting assistance. The recorded modern measurements were obtained by actual execution on the reported machine, not generated estimates. The group is responsible for reviewing the source, understanding both variants and verifying the final results before submission.
-
-## Submission verification
-
-Before uploading the Moodle submission, review the final report and effort division, check the full historical sanitizer output, merge the relevant branches into the public default branch, and verify that the build and test commands work from a clean clone. See [REPORT.md](REPORT.md) for all historical sources and the distinction between the two sorting variants.
+We used AI assistance to draft the test and benchmark programs, the Williams reconstruction and the documentation. We compiled and ran both implementations and repeated the tests and benchmarks from a fresh clone of `main`. Section 7 of the report compares the two runs.
