@@ -2,22 +2,25 @@
 
 **Algorithms and Data Structures, Part I · Group 06 · University of Trento · 2026–2027**
 
-This project studies Heap Sort, introduced by J. W. J. Williams in 1964, by combining a C++20 implementation, correctness and memory-safety validation, reproducible experiments, and historical and technical analysis. The implemented version sorts integers in ascending order with an iterative max heap and bottom-up heap construction. The final report will explicitly distinguish the original historical method from the implemented construction.
+This project studies Heap Sort, introduced by J. W. J. Williams in 1964, by combining a C++20 implementation, correctness and memory-safety validation, reproducible experiments, and historical and technical analysis. The implemented version sorts integers in ascending order with an iterative max heap and bottom-up heap construction. A separate Williams-style reference reconstructs the original min-heap procedures and repeated-insertion build, with an explicitly documented ascending-output wrapper. The required entry point and primary experimental results remain the modern implementation. [REPORT.md](REPORT.md) connects both versions to the source, theory, experiments and modern descendants.
 
 ## Repository structure
 
 ```text
-include/                  SortBuffer, HeapSort, supplied metrics.hpp
-src/                      Raw-pointer buffer and Heap Sort implementation
+include/                  SortBuffer, HeapSort, WilliamsHeapSort, supplied metrics.hpp
+src/                      Raw-pointer buffer and both Heap Sort implementations
 tests/smoke_test.cpp      Original preliminary tests
 tests/test_heapsort.cpp   Comprehensive correctness and ownership tests
+tests/test_williams.cpp   Historical reconstruction tests
 benchmarks/benchmark.cpp  Instrumented benchmark harness
+benchmarks/compare_variants.cpp  Deterministic comparison of both variants
 scripts/run_tests.sh      Build, correctness tests and sanitizers
+scripts/run_historical_checks.sh  Historical validation and variant counters
 scripts/run_benchmarks.sh Build, collect measurements and generate plots
 scripts/plot_results.py   Validate, aggregate and visualise CSV data
 results/                  Recorded measurements, plots, test logs and environment
 TESTING.md                Detailed experimental protocol
-REPORT.md                 Project report (historical section pending integration)
+REPORT.md                 Integrated historical, theoretical and experimental report
 ```
 
 The repository is source-based; compiled programs are generated under `build/` and are not committed. The scripts are invoked using `bash`, so they do not depend on a Git executable-mode bit.
@@ -45,13 +48,7 @@ git clone https://github.com/Shehryar08/ADS27_Group06_sort_Heapsort.git
 cd ADS27_Group06_sort_Heapsort
 ```
 
-During review, before the implementation and testing pull requests are merged into `main`, use the integrated `testing-benchmarking` branch instead:
-
-```bash
-git switch testing-benchmarking
-```
-
-Run the following commands at the root of the repository. Once the final work is merged, use the default `main` branch.
+Run the following commands at the root of the repository. The final submission must be on the default `main` branch.
 
 ### Compilation and correctness tests
 
@@ -78,6 +75,20 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror -Iinclude \
 ```
 
 The original smoke test exits successfully without printing output. No standard containers are used in the core buffer or sorting implementation; test and benchmark code uses `std::vector` for input/reference storage and `std::sort` as the correctness oracle.
+
+### Historical reconstruction and controlled comparison
+
+```bash
+bash scripts/run_historical_checks.sh
+```
+
+This independently builds and tests `heritage::williams::sort` with the same strict compiler flags, validates 29,575 cases against `std::sort` and checks the metrics. It then repeats the suite with address, leak and undefined-behaviour checks enabled, and generates nine deterministic paired comparisons between the historical reference and the modern implementation. The generated outputs are:
+
+- `results/historical_test_results.txt`
+- `results/historical_memory_safety.txt`
+- `results/historical_comparison.csv`
+
+The historical reference uses a raw-pointer temporary array for its documented output wrapper; the modern required entry point `heritage::sort` retains constant auxiliary sorting space. The historical comparison counts operations rather than measuring runtime and does not overwrite the primary benchmark dataset. All 29,575 historical correctness cases passed on Ubuntu 24.04 under WSL2 using GCC 13.3.0. AddressSanitizer, UndefinedBehaviorSanitizer and leak detection also passed. All nine deterministic variant comparisons were reproduced successfully.
 
 ### Benchmarks and graphs
 
@@ -107,18 +118,18 @@ All recorded scratchpad allocation and memory-move counters are zero, consistent
 
 - [Raw measurements](results/results.csv) · [Aggregated results](results/summary.csv)
 - [Correctness log](results/test_results.txt) · [Sanitizer log](results/memory_safety.txt) · [Execution environment](results/environment.txt)
-- [All graphs](results/graphs/) · [Experimental methodology](TESTING.md) · [Technical and experimental report draft](REPORT.md)
+- [All graphs](results/graphs/) · [Experimental methodology](TESTING.md) · [Integrated project report](REPORT.md)
 
 ## Effort division (Group 06)
 
 | Group member | Responsibility and contribution |
 |---|---|
-| Haider Ali | Historical primary-source research, Williams's original algorithm and its historical setting, reconstruction, subsequent developments and academic references. Assigned; historical material awaiting integration. |
+| Haider Ali | Historical primary-source research, Williams’s original paper and scan, historical setting, original algorithm, subsequent developments and academic references. |
 | Umair Khalid | C++ `SortBuffer` and iterative max-heap Heap Sort implementation, memory ownership, supplied metrics integration, initial smoke tests and compilation checks. |
-| Shehryar | Repository coordination and integration, comprehensive testing and benchmarking workflow, running and validating the tests and experiments on the recorded machine, collection and interpretation of measurements and graphs, technical report preparation and submission coordination. |
+| Shehryar | Repository coordination and integration, comprehensive testing and benchmarking workflow, running and validating the tests and experiments on the recorded machine, collection and interpretation of measurements and graphs, technical report preparation, integration of historical research and submission coordination. |
 
-The testing/benchmarking harnesses and technical documentation were developed with AI drafting assistance and verified through real compilation, execution and inspection of the resulting data. The group is responsible for understanding and reviewing the submitted work. The group will update the effort division to reflect the completed historical contribution before final submission.
+The testing and benchmarking harnesses, integrated documentation and separate historical reconstruction were prepared with AI drafting assistance. The recorded modern measurements were obtained by actual execution on the reported machine, not generated estimates. The group is responsible for reviewing the source, understanding both variants and verifying the final results before submission.
 
-## Submission status
+## Submission verification
 
-The implementation and experimental work are complete and reviewed. Historical primary-source reconstruction, historical context, legacy and references remain to be integrated into `REPORT.md`. The final integration into `main` and its clean-checkout reproduction should be completed before the Moodle submission.
+Before uploading the Moodle submission, review the final report and effort division, check the full historical sanitizer output, merge the relevant branches into the public default branch, and verify that the build and test commands work from a clean clone. See [REPORT.md](REPORT.md) for all historical sources and the distinction between the two sorting variants.

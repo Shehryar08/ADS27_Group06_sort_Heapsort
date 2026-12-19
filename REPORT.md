@@ -2,15 +2,191 @@
 
 **Group 06 · Algorithms and Data Structures, Part I · University of Trento · 2026–2027**
 
-> Working report: technical analysis, testing and experimental evaluation completed on the recorded results. The historical research, reconstruction of the original method, evolution/legacy and academic bibliography are awaiting Haider Ali's contribution. Replace this note and the pending section before final submission.
+## 1. Historical origin and research question
 
-## Historical paper, context and reconstruction (pending)
+In June 1964 J. W. J. Williams published Algorithm 232, *Heapsort*, in *Communications of the ACM*, volume 7, number 6, pages 347–348 [1]. The primary source records receipt on 1 October 1963, revision on 15 February 1964, and Williams's affiliation with Elliott Bros. (London) Ltd., Borehamwood, England. We use both the publication record and a scan of the algorithm reproduced in *Collected Algorithms from CACM* [1]. This is a historical primary source, not a reconstruction taken only from a modern algorithms textbook.
 
-To be integrated: the original 1964 primary source and complete bibliographic information; the computational and historical context; the original description and faithful pseudocode; ambiguities, historical implementation decisions and differences between the original method and the implemented bottom-up construction, with reliable citations.
+Our research question is how the compact heap representation and minimum-selection procedures in Williams's original paper evolved into the in-place heapsort used in modern implementations, and which of their design trade-offs remain observable today. We reconstruct Williams's four procedures from the primary source and implement a separate reference version; we then study a modern, iterative max-heap version with automated correctness checks and reproducible experiments.
 
-## Technical analysis of the implemented Heap Sort
+## 2. Author, motivating problem and computational setting
 
-The implementation sorts a contiguous `SortBuffer` of `int` values in ascending order using an iterative max heap and the interface `heritage::sort(SortBuffer&, SortMetrics&)`. It uses zero-based indexing: a node at index `i` has children at `2*i+1` and `2*i+2` when those indices are within the active heap. Bottom-up heap construction and repeated root extraction are distinct phases. The analysis below describes the **implemented bottom-up version**; its relationship to the original 1964 construction should be explained in the historical reconstruction section.
+### The author and application context
+
+Williams (known as Bill) was a computer scientist associated with Elliott Brothers during the early 1960s. The company's importance to British computing and its surviving 803 systems are documented by The National Museum of Computing [2]. His obituary reports that he subsequently moved from the United Kingdom to Ottawa in 1974, worked at Bell-Northern Research and Nortel, and retired in 1995 [3].
+
+Williams's January 1964 article on the Elliott Simulator Package provides useful contemporaneous context [4]. It describes a package of ALGOL procedures for simulation, with processing of event sequences and dynamic storage. Selecting the smallest time stamp among pending events is a natural priority-based operation in discrete-event simulation. This explains why efficient selection can matter beyond one-off sorting. It is not evidence that the simulator specifically used Algorithm 232; Williams's own heapsort paper separately identifies repeated selection of the least member of a changing collection as an application [1].
+
+### Why the algorithm was needed
+
+Williams explicitly related his work to earlier tree-based sorting methods and sought to remove the need for stored links between nodes [1]. An array of contiguous keys can encode a complete binary tree through arithmetic on positions, so no additional next, parent or child pointer fields are needed. A conventional linked tree generally stores both values and link information; the implicit representation leaves more storage available for useful data. Maintaining a heap does not require the entire array to be sorted or every pair of nodes to be ordered.
+
+The original paper identifies three applications: replacement-selection sorting (useful when generating sorted runs), sorting an array, and repeatedly finding the least element as new items arrive [1]. Thus the contribution is both a sorting technique and a way to maintain a compact priority structure.
+
+### Computational limits of the period
+
+A contemporaneous October 1962 description of the Elliott 803 reports a basic memory of 4,096 words of 39 bits and a working rate of roughly 1,500 operations per second [5]. An account of the machine's architecture describes serial arithmetic, limited address fields and comparatively costly arithmetic instructions [6]. The National Museum of Computing also documents surviving 803 hardware and its ALGOL-60 compiler [2]. These sources give an example of the limited-memory, word-oriented machines of the era; they do not establish which machine Williams used for Algorithm 232 or the number of cycles his algorithm took on it.
+
+This context explains the paper's assumptions: keys fit in individual machine words, occupy consecutive array positions, and do not require explicit tree links. Arithmetic on indices replaces storage-intensive pointer fields, while limiting movements along a tree path avoids unnecessary scanning. The modern implementation retains the compact layout, but uses C++ `int` values, a raw contiguous dynamically allocated buffer and zero-based indices instead of assuming historical word sizes. The execution environment for our modern experiments is very different; the historical machine information must not be used to predict modern runtimes.
+
+### Earlier sorting approaches and their trade-offs
+
+Sorting was already well studied by the time Williams published Algorithm 232. Knuth credits John von Neumann with proposing merging in 1945 [7]. Shell's 1959 method improved insertion-based sorting by organising comparisons across decreasing gaps [8]. Hoare published an algorithmic description of quicksort in 1961 and a fuller article in 1962 [9]. These approaches offered different trade-offs; the conventional merging variant uses additional storage, while partition-based quicksort has good expected performance but can take quadratic time on unfavourable inputs [9, 14].
+
+Most directly, Williams cites Floyd's 1962 Treesort (Algorithm 113), Kaupe's Algorithms 143 and 144, and Iverson's tournament method [1, 10]. His insertion procedure repairs order from a leaf toward the root, whereas his combined insertion/extraction procedure repairs order downwards from the root. The combination of these directions is a historically important design choice. Floyd's earlier Treesort is a documented antecedent, not evidence that all kinds of tree sorting are equivalent; the distinguishing feature of Williams's heap is the implicit dense array representation.
+
+## 3. Reconstruction of Williams's Algorithm 232
+
+### Historical notation and contract
+
+The primary source contains four ALGOL-style procedures rather than a standalone, fully specified ascending-array sorting driver [1]. Williams uses a **min heap** with logical indices 1 through n:
+
+- Parent of i, for i > 1: floor(i/2).
+- Children of i: 2i and 2i+1, when within the active range.
+- Invariant: A[floor(j/2)] ≤ A[j] for 2 ≤ j ≤ n; the root A[1] is a minimum.
+
+For instance, A = [1, 4, 3, 7, 5] is a valid min heap but not a sorted array. The following pseudocode is our reconstruction of the published logic using structured loops and explicit return values. It retains the original one-based notation to make the mapping legible. We use `size` to mean the number of active keys, distinguish this from physical buffer capacity, and explicitly preserve the input value before moving existing keys. The checks for empty heaps and missing children are modern clarifications described below; the pseudocode is not a verbatim transcription.
+
+### INHEAP(A, size, key): insert a key
+
+Precondition: A[1..size] is a min heap and storage for the added element exists. Return the updated size.
+
+```text
+size ← size + 1
+hole ← size
+while hole > 1:
+    parent ← floor(hole / 2)
+    if A[parent] ≤ key:
+        break
+    A[hole] ← A[parent]
+    hole ← parent
+A[hole] ← key
+return size
+```
+
+The ancestors that are larger than the incoming key move one position down along the insertion path; the key occupies the remaining hole. This preserves the ordering of unaffected subtrees and restores the heap along that path. At most the height of the heap is traversed, so insertion is O(log n) worst case.
+
+### SWOPHEAP(A, size, key): add then extract a minimum
+
+Precondition: A[1..size] is a min heap. Return the smallest key among the existing keys and the incoming key; the remaining heap keeps the original size.
+
+```text
+if size = 0:
+    return key
+if key ≤ A[1]:
+    return key
+minimum ← A[1]
+hole ← 1
+while 2 × hole ≤ size:
+    child ← 2 × hole
+    if child + 1 ≤ size and A[child + 1] < A[child]:
+        child ← child + 1
+    if A[child] ≥ key:
+        break
+    A[hole] ← A[child]
+    hole ← child
+A[hole] ← key
+return minimum
+```
+
+If the incoming value is itself a minimum, the procedure returns it without moving any heap key. Otherwise the old root is returned, the smaller child is moved upwards as necessary and the incoming key fills the final hole. This restores min-heap order in O(log n) worst-case work. It is logically equivalent to insertion followed by minimum extraction but need not physically perform both operations.
+
+### OUTHEAP(A, size): extract the existing minimum
+
+Precondition: size ≥ 1 and A[1..size] is a min heap. Return the removed key and updated size.
+
+```text
+last ← A[size]
+size ← size - 1
+minimum ← SWOPHEAP(A, size, last)
+return (minimum, size)
+```
+
+Removing the last leaf leaves a heap; applying the combined operation to that shortened heap with the removed leaf preserves exactly the multiset of all original keys except the smallest. For a one-element heap, the result is that single element and the new heap is empty.
+
+### SETHEAP(A, n): construct the original heap
+
+```text
+if n < 2:
+    return
+size ← 1
+for i ← 2 to n:
+    key ← A[i]
+    size ← INHEAP(A, size, key)
+```
+
+After processing position i, the first i keys form a min heap. Each next element is inserted into the existing prefix. For a decreasing sequence of distinct values, insertion can move each new minimum through a logarithmic-height path, so the worst-case construction is Θ(n log n). This differs from Floyd's later bottom-up construction, whose total height sum is O(n).
+
+### Ascending sort driver (our documented adaptation)
+
+Williams gives the heap primitives and proposes their use in sorting but does not print this entire ascending-sort wrapper [1]. For comparison with the professor's interface, our reference driver uses a separate output buffer, extracts the minima in ascending order, and copies them back into the original buffer:
+
+```text
+WILLIAMS_SORT(A, n):
+    if n < 2:
+        return
+    allocate B[1..n]
+    SETHEAP(A, n)
+    size ← n
+    for i ← 1 to n:
+        (B[i], size) ← OUTHEAP(A, size)
+    for i ← 1 to n:
+        A[i] ← B[i]
+    release B
+```
+
+At every extraction, the output prefix contains the smallest keys already removed, in ascending order; all remaining keys are held in the heap prefix. The next extraction appends the least remaining value, preserving that invariant. After n iterations the heap is empty and the output has every original key exactly once. Because the heap operations modify the original buffer, the output is kept separate until all extraction is complete.
+
+### Historical ambiguities, C++ mapping and deliberate decisions
+
+| Source property or ambiguity | Our explicit decision and rationale |
+|---|---|
+| `SETHEAP` begins with one valid key and performs insertion; the printed loop does not separately handle n = 0 or n = 1 | Return before reading data for both cases. Treat the first element as the initial heap only when n ≥ 2. |
+| `SWOPHEAP` describes the empty case but initially refers to the first array element | Return the incoming value immediately when the active heap is empty, with no array access. This satisfies the stated contract. |
+| The printed `SWOPHEAP` can place the incoming key in A[n+1] to handle a missing right child | Check the actual child bound explicitly and do not read/write a sentinel beyond the active heap. When a missing child would have been represented by the incoming key, it cannot require a downward shift. |
+| One-based ALGOL notation and size updates through procedure parameters | Translate to C++ zero-based storage and explicit reference parameters or return values: parent `(i-1)/2`, children `2*i+1`, `2*i+2`. |
+| Historical path repair uses assignments of larger ancestors or smaller children, not complete swaps at every level | Retain hole-based movement in `src/WilliamsHeapSort.cpp`. The supplied swaps metric remains zero for this reconstruction; internal key shifts are not represented by that metric. |
+| Historical paper concerns individual machine-word items, and does not specify a whole ascending-array driver | Use `int` and the required `SortBuffer`; add a separate owned temporary buffer for the output and record its allocation and transfers. This data movement and O(n) auxiliary-space choice are properties of our wrapper, not attributed to Williams's brief paper. |
+| Child-index arithmetic, empty arrays and ownership on a modern machine | Use guarded `std::size_t` arithmetic in the C++ implementation and RAII ownership through the raw-pointer `SortBuffer`. Test empty, singleton, integer limits, duplicates and large arrays. |
+
+A later historical example reinforces the need for such distinctions: Richard L. Sites's 1974 study of Floyd's Treesort3 analysed termination and machine arithmetic limitations, including cases involving comparison on the CDC 6600 [12]. Correct abstract heap logic does not automatically ensure safe array bounds or machine arithmetic. Our checks concern the C++ representations used here, not a claim that the original code was incorrect on every historical machine.
+
+### From Williams to our modern implementation
+
+Floyd published Algorithm 245, *Treesort 3*, in December 1964 [11]. His text explicitly distinguishes his revised method from Williams by sorting within the array. The reproduced program repairs subtrees starting at the last internal nodes and works toward the root, then repeatedly moves the maximum into its final position. Floyd uses hole-style movement within subtrees and combines the root repair with the extraction loop; our modern version uses swaps at each repair level, a separate build pass and zero-based indices. It preserves the same modern heap-sort strategy but is not a verbatim reproduction of either historical source.
+
+| Feature | Williams source / our reference wrapper | Main modern implementation |
+|---|---|---|
+| Public routine | `heritage::williams::sort(SortBuffer&, SortMetrics&)` | `heritage::sort(SortBuffer&, SortMetrics&)` (required interface) |
+| Source indexing | 1-based; reconstructed in C++ as 0-based | 0-based |
+| Heap invariant | Min heap | Max heap |
+| Construction | Repeated INHEAP insertion, Θ(n log n) worst case | Bottom-up sift-down, Θ(n) |
+| Extraction | Repeated OUTHEAP, based on SWOPHEAP | Move maximum to end and repair shortened heap |
+| Internal heap movement | Hole-based assignments | In-place index swaps |
+| Ascending output | Our separate output-and-copy driver | In-place sorted suffix |
+| Overall worst-case time | Θ(n log n) | Θ(n log n) |
+| Auxiliary sorting storage | Θ(n), due to our output driver | Θ(1), ignoring input storage |
+
+Both approaches satisfy a heap invariant and use the same professor-provided metrics types. The separate historical version supplies executable evidence that we understand the source itself; the required main entry point retains the tested modern implementation and its original 210-trial experimental dataset. We do not present those timings as measurements of Williams's reference version.
+
+## 4. Historical reconstruction validation and controlled counter comparison
+
+Run `bash scripts/run_historical_checks.sh` from the repository root. This compiles the Williams-style reference using the professor's flags, exercises it against `std::sort`, then repeats with AddressSanitizer, leak detection and UndefinedBehaviorSanitizer enabled before writing a deterministic comparison CSV.
+
+The historical suite contains **29,575 sorting cases**: 29,524 exhaustive small arrays over {-1, 0, 1}, six targeted boundary cases, and 45 larger cases on five distributions. It includes a one-million-element array, values at the limits of `int`, and exact metric checks. The normal suite passed on the experimental machine using GCC 13.3.0. The repeated AddressSanitizer and UndefinedBehaviorSanitizer run with leak detection enabled also passed, with no errors or leaks reported. The actual results are recorded in `results/historical_test_results.txt` and `results/historical_memory_safety.txt` after execution.
+
+The comparison program (`benchmarks/compare_variants.cpp`) uses the same deterministic input for both versions, verifies every output against `std::sort`, and records comparisons, swaps and scratchpad metrics in `results/historical_comparison.csv`. It uses n = 1,000, 10,000 and 100,000, each with a pseudorandom workload (MT19937 seed 20261219), descending distinct keys and equal keys. These nine paired cases compare hardware-independent counts, not elapsed times. The expected counts below were obtained by executing the two implementations with the fixed inputs in the development environment; the provided script reproduces them locally. Byte counts assume four-byte `int` values.
+
+| n = 100,000 | Williams reference: comparisons | Modern: comparisons | Reference scratch bytes | Modern scratch bytes |
+|---|---:|---:|---:|---:|
+| Random | 3,159,898 | 3,019,713 | 400,000 | 0 |
+| Reverse | 4,356,838 | 2,926,640 | 400,000 | 0 |
+| All equal | 199,998 | 299,994 | 400,000 | 0 |
+
+On descending distinct inputs, repeated min-heap insertion repeatedly moves new minima toward the root, while the same input already forms a max heap in the modern version. The historical variant makes about 49% more key comparisons at n = 100,000 on this workload; the counts include both build and extraction, so they do not separately measure construction complexity. On equal keys, the reconstructed historical algorithm performs one failed sift-up comparison per added key and one successful `key ≤ root` comparison for each nonempty shortened heap: 2(n−1) key comparisons for n ≥ 2. For the output wrapper, it performs exactly 2n transfers to/from the auxiliary buffer, allocates one scratchpad of n integers and records zero index swaps, even though its internal shifts on nonuniform inputs are not represented by `element_swaps`. Our modern implementation's equal-key count of 3n−6 for n ≥ 3 is different because it checks children directly. A lower comparison count or zero swaps is not equivalent to a faster or more memory-efficient sort; the movement strategies and counters are different. The nine cases complement the main experiments without replacing their measured results.
+
+## 5. Technical analysis of the implemented Heap Sort
+
+The implementation sorts a contiguous `SortBuffer` of `int` values in ascending order using an iterative max heap and the interface `heritage::sort(SortBuffer&, SortMetrics&)`. It uses zero-based indexing: a node at index `i` has children at `2*i+1` and `2*i+2` when those indices are within the active heap. Bottom-up heap construction and repeated root extraction are distinct phases. The analysis below describes the **implemented bottom-up version**; its relationship to Williams’s original construction is explained in Sections 3 and 4 above.
 
 ### Correctness
 
@@ -45,7 +221,7 @@ The extraction loop always performs n−1 index swaps for n ≥ 2 even when no r
 
 Heap Sort is in-place and is not stable because distant swaps may reorder equal-key records. The implementation uses iterative sift-down rather than recursion, so no size-dependent call stack or temporary scratchpad is required. The `SortBuffer` itself owns a raw heap-allocated array of n integers, which is input storage, not auxiliary sorting space. Construction, copying and ownership management of that buffer are considered separately from the sort. `SortMetrics` counts actual key-to-key comparisons and swaps between indices, rather than loop conditions or individual assignments within a swap.
 
-## Correctness testing and memory safety
+## 6. Correctness testing and memory safety
 
 The automated validation suite (`tests/test_heapsort.cpp`) compares every output element with a trusted `std::sort` reference. This checks both nondecreasing order and preservation of the input multiset. The program fails explicitly on a mismatch, independently of whether assertions are enabled. Cases include empty and singleton buffers, duplicates, negative integers, extreme values (`INT_MIN` and `INT_MAX`), ascending and descending inputs, all-equal keys, five-key distributions, and sizes bordering complete binary heap boundaries. Random inputs use recorded fixed seeds for reproducibility.
 
@@ -55,7 +231,7 @@ All 29,715 cases passed on the experimental machine using GCC 13.3.0, C++20 and 
 
 Reproduction: `bash scripts/run_tests.sh`. The actual logs are available in [`results/test_results.txt`](results/test_results.txt) and [`results/memory_safety.txt`](results/memory_safety.txt). Umair's earlier smoke tests also passed when compiled using the required flags and when run under AddressSanitizer with leak detection enabled.
 
-## Experimental evaluation
+## 7. Experimental evaluation
 
 ### Experimental setup and methodology
 
@@ -131,6 +307,49 @@ The [normalised-runtime graph](results/graphs/runtime_normalised.png) shows that
 
 The experiments agree with the code-level analysis: iterative max-heap sorting uses constant auxiliary working storage; bottom-up construction and repeated extraction give Θ(n log n) worst-case time, while equal keys can cause early termination and a linear total cost. The exact all-equal comparison and swap formulas match every measured trial. For the other tested distributions, normalised comparison counts and growth factors broadly follow n log n. The distinction between deterministic operation counts and variable elapsed time illustrates why theoretical and practical analyses complement each other. In particular, a smaller comparison count does not guarantee a shorter runtime on modern hardware.
 
-## Evolution, modern relevance and references (pending)
+## 8. Evolution, real-world relevance and legacy
 
-To be integrated: academically supported subsequent developments, modern descendants or applications, and the completed bibliography. Separate historical evidence from the technical analysis of the implementation above.
+The historical development did not end with Floyd. Dijkstra's published 1982 Smoothsort paper [13] addresses the lack of adaptability of conventional heapsort to nearly ordered data, retaining the logarithmic worst-case factor while providing linear performance on sufficiently ordered inputs. This differs from the early-stop equal-key case identified for our implementation: Smoothsort adapts to order in the sequence, not merely equality of keys.
+
+Schaffer and Sedgewick published a more detailed analysis of heapsort in 1993 [15], studying the number of key movements for files with distinct keys and the implications for modified variants. Their assumptions matter: distinct-key best-case bounds on movements must not be confused with our equal-key input family, which allows the repair loop to stop early. Moreover, our professor-provided metrics distinguish index swaps and scratchpad transfers, so they cannot be equated directly with all the key assignments analysed in that paper.
+
+In 1997 Musser proposed introspective sorting [14]. The algorithm begins with quicksort-style partitioning while monitoring the partition-depth limit and uses heapsort on problematic subproblems to bound the worst-case cost. This combines the typical speed of partitioning with heapsort's O(n log n) worst-case guarantee, at the price of hybrid control logic. This is a specific descendant of the heap-sort idea rather than merely another data structure based on trees.
+
+### A concrete modern example: the GCC C++ standard library
+
+The publicly documented GCC 13.1 libstdc++ source contains `__introsort_loop`, which calls `__partial_sort` on the entire remaining range when the depth limit becomes zero; that helper performs heap selection and heap sorting [16]. This is a real case of heap-based sorting in a widely used compiler's standard library. The C++ standard requires the comparison bound of `std::sort`, not that every implementation use this particular hybrid [17]. This is relevant to our project, whose correctness oracle is the GCC 13-family `std::sort`: it is an independently developed sorting routine against which we compare values, not an instrumented version of our submitted algorithm. We do not measure its execution time or claim that all `std::sort` implementations use heapsort.
+
+### Heaps as reusable priority structures
+
+Python's documented `heapq` standard-library module [18] exposes a zero-based min heap and supports inserting, removing the minimum, combined push/pop, and linear-time heapification. There is a direct conceptual connection to Williams's INHEAP, OUTHEAP, SWOPHEAP and SETHEAP, although the exact implementation and construction cost have changed. The `heappushpop` interface is particularly close to SWOPHEAP's logical insert-then-extract contract, while `heapify` uses the improved linear-time approach. A min heap's root makes the next-priority item available without a full sorted array, useful in event-driven simulations, scheduling and graph-search queues. The precise program using the priority structure determines how ties, priorities and changing tasks are represented.
+
+Williams's central innovation—the implicit, densely packed tree with efficient priority operations—therefore remains useful even where pure heapsort is not the fastest general-purpose sorting routine. The source-to-code comparison and our observed measurements illustrate the legacy: algorithms can retain their structural idea while changing heap polarity, construction method, movement strategy and storage usage to meet new application and hardware requirements.
+
+## 9. Conclusion
+
+Williams's Algorithm 232 combined an implicit binary min heap, insertion along an upward path and minimum replacement/extraction along a downward path. Its compact representation addressed storage concerns in early computers and supported both sorting and repeated priority selection. The separately tested historical reconstruction preserves these operations while clarifying array bounds and the ascending-output driver. Floyd's later bottom-up in-place method provides the conceptual bridge to our required modern C++20 max-heap implementation.
+
+The modern implementation's reproducible evaluation on 210 actual trials and 29,715 validated correctness cases shows how theoretical guarantees, input distributions and concrete operation counts complement empirical measurements. The historical reference and its deterministic count comparison highlight how later algorithm design choices change both cost and memory layout. Together, the two implementations make the origin, adaptation, experimental behaviour and modern relevance visible without pretending that one variant is a literal reproduction of the other.
+
+## References
+
+1. **Primary source:** J. W. J. Williams, “Algorithm 232: Heapsort,” *Communications of the ACM*, 7(6), 347–348, June 1964. [Article-specific DOI](https://doi.org/10.1145/512274.3734138). [Original Algorithms section DOI](https://doi.org/10.1145/512274.512284). [Scan reproduced in Collected Algorithms from ACM, vol. 2, p. 232-P 1-0 (PDF page 19)](https://bitsavers.trailing-edge.com/pdf/acm/collected_algorithms_from_acm/Collected_Algorithms_from_ACM_Volume_2_Algorithms_221-492_1980.pdf#page=19). The last source is the accessible facsimile of the algorithm supplied during the historical research, not a modern retelling.
+2. The National Museum of Computing, “Elliott Brothers Computers.” [Museum collection and history](https://www.tnmoc.org/elliott-brothers-computers).
+3. “J.W.J. Williams Obituary,” *Ottawa Citizen*, 4 October 2012. [Archived obituary](https://www.legacy.com/us/obituaries/legacyremembers/j-w-j-williams-obituary?id=44007949).
+4. J. W. J. Williams, “E.S.P. The Elliott Simulator Package,” *The Computer Journal*, 6(4), 328–331, 1964. [DOI](https://doi.org/10.1093/comjnl/6.4.328).
+5. “One if by land ...,” *Computers and Automation*, October 1962, advertisement-era industry report on the Elliott 503 and 803. [Archived issue, PDF page 34](https://ftpmirror.your.org/pub/misc/bitsavers/magazines/Computers_And_Automation/196210.pdf#page=34).
+6. Computer Conservation Society, *Computer Resurrection*, issue 3, historical account of the Elliott 803. [Archived issue](https://www.cs.man.ac.uk/CCS/res/res03.htm).
+7. D. E. Knuth, *The Art of Computer Programming*, vol. 3: *Sorting and Searching*, 2nd ed., Addison-Wesley, 1998, §5.2.4, pp. 158–168. See also E. W. Weisstein, [“Merge Sort,” MathWorld](https://mathworld.wolfram.com/MergeSort.html), which credits Knuth's historical attribution to John von Neumann.
+8. D. L. Shell, “A High-Speed Sorting Procedure,” *Communications of the ACM*, 2(7), 30–32, 1959. See P. E. Black and A. S. Kagel, [“Shell sort,” NIST Dictionary of Algorithms and Data Structures](https://xlinux.nist.gov/dads/HTML/shellsort.html).
+9. C. A. R. Hoare, “Algorithm 64: Quicksort,” *Communications of the ACM*, 4(7), 321, 1961, [DOI](https://doi.org/10.1145/366622.366644); “Quicksort,” *The Computer Journal*, 5(1), 10–16, 1962, [DOI](https://doi.org/10.1093/comjnl/5.1.10).
+10. K. E. Iverson, *A Programming Language*, John Wiley & Sons, 1962, pp. 223–226; the tournament-sort reference is identified by Williams [1] and [NIST's tournament-sort entry](https://xlinux.nist.gov/dads/HTML/tournamentSort.html). R. W. Floyd, Algorithm 113, *Communications of the ACM*, 5(8), 434, 1962; A. F. Kaupe Jr., Algorithms 143 and 144, *Communications of the ACM*, 5(12), 604, 1962 (as identified in Williams's contemporary references [1]). [Facsimile of the earlier Floyd algorithm](https://bitsavers.org/pdf/acm/collected_algorithms_from_acm/Collected_Algorithms_from_ACM_Volume_1_Algorithms_1-220_1980.pdf#page=158).
+11. R. W. Floyd, “Algorithm 245: Treesort,” *Communications of the ACM*, 7(12), 701, December 1964. The reproduced algorithm is entitled *TREESORT 3*. [DOI](https://doi.org/10.1145/355588.365103); [facsimile and certifications, PDF page 37](https://bitsavers.trailing-edge.com/pdf/acm/collected_algorithms_from_acm/Collected_Algorithms_from_ACM_Volume_2_Algorithms_221-492_1980.pdf#page=37).
+12. R. L. Sites, *Certification of Algorithm 245 [M1] TREESORT3: Proof of Clean Termination — A New Kind of Partial Certification*, Stanford technical report collection, CS-TR-74-417, 1974. [Archived report, including Floyd's algorithm](https://bitsavers.trailing-edge.com/pdf/stanford/Stanford_CS_TR_Collection_2025-12-12/OCR/CS-TR-74-417-ocr.pdf).
+13. E. W. Dijkstra, “Smoothsort, an alternative for sorting in situ,” *Science of Computer Programming*, 1(3), 223–233, May 1982. [DOI](https://doi.org/10.1016/0167-6423(82)90016-8); [author's manuscript, EWD 796a](https://www.cs.utexas.edu/~EWD/transcriptions/EWD07xx/EWD796a.html).
+14. D. R. Musser, “Introspective Sorting and Selection Algorithms,” *Software: Practice and Experience*, 27(8), 983–993, 1997. [DOI](https://onlinelibrary.wiley.com/doi/abs/10.1002/%28SICI%291097-024X%28199708%2927%3A8%3C983%3A%3AAID-SPE117%3E3.0.CO%3B2-%23); [author's project description](https://www.cs.rpi.edu/~musser/gp/algorithms.html).
+15. R. Schaffer and R. Sedgewick, “The Analysis of Heapsort,” *Journal of Algorithms*, 15(1), 76–100, 1993. [DOI](https://doi.org/10.1006/jagm.1993.1031).
+16. GNU Project, GCC 13.1 libstdc++ source, `stl_algo.h`, particularly `__introsort_loop` and `__partial_sort`. [Official source documentation](https://gcc.gnu.org/onlinedocs/gcc-13.1.0/libstdc%2B%2B/api/a00698_source.html).
+17. cppreference, [“std::sort”](https://en.cppreference.com/w/cpp/algorithm/sort), C++ standard-library comparison complexity and implementation notes.
+18. Python Software Foundation, [“heapq — Heap queue algorithm”](https://docs.python.org/3/library/heapq.html), Python standard-library documentation.
+
+Online resources reviewed 19 December 2026. Project-specific measurements, scripts, logs and graphs are cited by their repository paths in the technical analysis. Haider's historical research and source scan form the basis of the historical sections; the structured pseudocode, comparisons, modern bounds and separate executable reconstruction are subsequent group integration work, not verbatim material from the papers.
